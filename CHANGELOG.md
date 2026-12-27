@@ -31,6 +31,14 @@ All notable changes to `bosun`. Format follows
   failure, a 404 is neither, four sources of one kind cost one request, and a
   rejection is still reported under its own source. Release 0.39.4.
 
+### Security
+
+- **Built with Go 1.26.12 and golang.org/x/net v0.64.0.** govulncheck in CI
+  reported GO-2026-7049, GO-2026-7051 and an HTTP/2 response-writer issue in
+  net/http 1.26.11 and x/net 0.60.0, reachable from `egress.Transport` and
+  `upstream.GitHubReleases`. `go.mod`, the builder image digest
+  (`golang:1.26-alpine`, now 1.26.12) and the module bumps move together.
+
 ### Added
 
 - **The gate renders a chart from a registry that wants a login.** A chart in a

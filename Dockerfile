@@ -9,7 +9,7 @@
 # with nothing in the repository to show for it -- the same "the image changed
 # underneath you" failure charts/bosun's image helper exists to prevent for the
 # image this file produces.
-FROM golang:1.26-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
+FROM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
