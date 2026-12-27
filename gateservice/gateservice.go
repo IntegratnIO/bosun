@@ -604,9 +604,15 @@ func (g *Service) run(ctx context.Context, pr *gitprovider.PullRequest) *Outcome
 	// was known: a run blocked only by schema validation published "✅ No
 	// blocking findings" and an all-zero blockers marker next to a failure
 	// status, and the triage agent read the marker.
+	//
+	// A manifest whose schema could not be downloaded is not in res.Schema:
+	// nothing rejected it, nothing checked it. It does not block, and the
+	// section is written for it all the same, because an unchecked manifest
+	// a reader cannot see is a pass the gate did not earn.
 	var schemaDetail strings.Builder
+	var schemaUnavailable []gate.SchemaFailure
 	if cfg.Validate.Enabled {
-		res.Schema, err = gate.ValidateManifests(ctx, head, cfg, inv, &schemaDetail)
+		res.Schema, schemaUnavailable, err = gate.ValidateManifests(ctx, head, cfg, inv, &schemaDetail)
 		if err != nil {
 			return g.broke(ctx, pr, fmt.Errorf("schema validation: %w", err))
 		}
@@ -614,7 +620,7 @@ func (g *Service) run(ctx context.Context, pr *gitprovider.PullRequest) *Outcome
 
 	var report strings.Builder
 	res.Report(&report)
-	if len(res.Schema) > 0 {
+	if len(res.Schema) > 0 || len(schemaUnavailable) > 0 {
 		fmt.Fprintf(&report, "### Schema validation\n\n%s\n", schemaDetail.String())
 	}
 

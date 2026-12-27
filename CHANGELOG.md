@@ -5,6 +5,40 @@ All notable changes to `bosun`. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A schema the gate could not download no longer blocks a pull request as a
+  schema rejection.** Since about 2026-12-25 raw.githubusercontent.com has been
+  answering the gate's schema requests with retryable statuses (kubeconform's
+  "giving up after 3 attempt(s)" with no transport error behind it, so a 429 or
+  5xx, on URLs that answer 404 when nothing limits them). kubeconform reports
+  that as `statusError`, the gate counted it in `Blockers.Schema`, and every
+  open pull request went red on apps it never touched (metallb, kratix,
+  platform-alerts), with nothing in the repository to fix. Those manifests are
+  now listed in the report as **not validated, because the schema could not be
+  downloaded**, with kubeconform's own message, and do not block. A 404 is
+  still a missing schema, and a real rejection still blocks.
+
+  The request volume behind the rate limit is cut as well. Every source used to
+  get its own kubeconform process, and kubeconform remembers a 404 only in
+  memory, so each CRD kind cost one request per source to the first schema
+  location on every run: 49 sources on the live repository. All sources now go
+  to one process, one file each, with results mapped back by file, and that
+  process runs one worker, because four workers meeting a kind at once each
+  asked for it. One request per kind per location per run.
+
+  Held by `gate/validate_download_test.go`: a 429 is unavailable and not a
+  failure, a 404 is neither, four sources of one kind cost one request, and a
+  rejection is still reported under its own source. Release 0.39.4.
+
+### Security
+
+- **Built with Go 1.26.12 and golang.org/x/net v0.64.0.** govulncheck in CI
+  reported GO-2026-7049, GO-2026-7051 and an HTTP/2 response-writer issue in
+  net/http 1.26.11 and x/net 0.60.0, reachable from `egress.Transport` and
+  `upstream.GitHubReleases`. `go.mod`, the builder image digest
+  (`golang:1.26-alpine`, now 1.26.12) and the module bumps move together.
+
 ### Added
 
 - **The gate renders a chart from a registry that wants a login.** A chart in a
