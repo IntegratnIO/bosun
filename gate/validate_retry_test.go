@@ -57,7 +57,7 @@ func TestKubeconformStallIsRetriedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := runKubeconform(context.Background(), &Config{}, []byte(goodManifest))
+	out, err := runKubeconform(context.Background(), &Config{}, manifestFile(t, goodManifest))
 	if err != nil {
 		t.Fatalf("a single stall should be absorbed by the retry, got: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestKubeconformGivesUpAfterTwoStalls(t *testing.T) {
 	shortenKubeconform(t)
 
 	start := time.Now()
-	_, err := runKubeconform(context.Background(), &Config{}, []byte(goodManifest))
+	_, err := runKubeconform(context.Background(), &Config{}, manifestFile(t, goodManifest))
 	if err == nil || !strings.Contains(err.Error(), "did not finish within") {
 		t.Fatalf("want the deadline named, got %v", err)
 	}

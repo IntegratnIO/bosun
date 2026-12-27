@@ -56,17 +56,20 @@ type SchemaFailure struct {
 // CRDs outside the big projects are in no published catalogue, and without it
 // one unknown kind fails a run that had nothing wrong with it. The cost is
 // real and worth stating; those kinds are not checked.
-func ValidateManifests(ctx context.Context, repoRoot string, cfg *Config, inv *Inventory, w io.Writer) ([]SchemaFailure, error) {
+//
+// It returns two lists: manifests a schema rejects, which block, and manifests
+// that went unchecked because their schema could not be downloaded, which the
+// report names and which do not block.
+func ValidateManifests(ctx context.Context, repoRoot string, cfg *Config, inv *Inventory, w io.Writer) (failures, unavailable []SchemaFailure, err error) {
 	if _, err := exec.LookPath("kubeconform"); err != nil {
-		return nil, fmt.Errorf("kubeconform is not on PATH: %w", err)
+		return nil, nil, fmt.Errorf("kubeconform is not on PATH: %w", err)
 	}
 
 	streams, err := renderStreams(ctx, repoRoot, cfg, inv)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	var failures []SchemaFailure
 	// Sorted, because the map above is ranged and this report goes into a
 	// comment that is rewritten on every run: an unordered section list is a
 	// diff between two runs that is not a difference in the manifests.
@@ -76,21 +79,87 @@ func ValidateManifests(ctx context.Context, repoRoot string, cfg *Config, inv *I
 	}
 	sort.Strings(names)
 
-	for _, name := range names {
-		out, err := runKubeconform(ctx, cfg, streams[name].manifests)
-		if err != nil {
-			return nil, fmt.Errorf("running kubeconform on %s: %w", name, err)
+	// Every source goes to ONE kubeconform process, one file per source, and
+	// the results come back keyed by file. One process per source (49 on the
+	// live repository) meant every process probed every schema location for
+	// every kind again: kubeconform remembers a 404 only in memory, and the
+	// disk cache keeps only schemas that resolved. Every CRD kind cost one
+	// request per source to the first location before the second one was
+	// tried, on every pull request, and raw.githubusercontent.com started
+	// answering with rate limits. One process asks once per kind.
+	dir, err := os.MkdirTemp("", "bosun-validate-")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer os.RemoveAll(dir)
+	sourceOf := map[string]string{}
+	var files []string
+	for i, name := range names {
+		if len(streams[name].manifests) == 0 {
+			continue
 		}
-		if len(out) > 0 {
+		p := filepath.Join(dir, fmt.Sprintf("%04d.yaml", i))
+		if err := os.WriteFile(p, streams[name].manifests, 0o600); err != nil {
+			return nil, nil, err
+		}
+		sourceOf[p] = name
+		files = append(files, p)
+	}
+
+	results, err := runKubeconform(ctx, cfg, files)
+	if err != nil {
+		return nil, nil, fmt.Errorf("running kubeconform: %w", err)
+	}
+	bySource := map[string][]kubeconformResult{}
+	for _, r := range results {
+		name, ok := sourceOf[r.Filename]
+		if !ok {
+			return nil, nil, fmt.Errorf("kubeconform reported a result for %q, which is no file it was given", r.Filename)
+		}
+		bySource[name] = append(bySource[name], r)
+	}
+
+	for _, name := range names {
+		var rejected []kubeconformResult
+		for _, r := range bySource[name] {
+			f := SchemaFailure{Source: name, Kind: r.Kind, Name: r.Name, Message: r.Msg}
+			if schemaUnavailable(r.Msg) {
+				unavailable = append(unavailable, f)
+				continue
+			}
+			rejected = append(rejected, r)
+			failures = append(failures, f)
+		}
+		if len(rejected) > 0 {
 			fmt.Fprintf(w, "### %s\n\n", name)
-			for _, r := range out {
-				failures = append(failures, SchemaFailure{
-					Source: name, Kind: r.Kind, Name: r.Name, Message: r.Msg,
-				})
+			for _, r := range rejected {
 				fmt.Fprintf(w, "- `%s/%s`: %s\n", r.Kind, r.Name, r.Msg)
 			}
 			fmt.Fprintln(w)
 		}
+	}
+
+	// A manifest whose schema could not be fetched was not checked, and that
+	// is not the same claim as "the schema rejects it". It used to count as a
+	// rejection, so a rate limit on raw.githubusercontent.com blocked every
+	// open pull request on apps none of them touched, with nothing in the
+	// repository to fix. It is reported here, never silently, and does not
+	// block: the gate's verdict covers what it could actually check.
+	if len(unavailable) > 0 {
+		perSource := map[string]int{}
+		var order []string
+		for _, u := range unavailable {
+			if perSource[u.Source] == 0 {
+				order = append(order, u.Source)
+			}
+			perSource[u.Source]++
+		}
+		parts := make([]string, 0, len(order))
+		for _, name := range order {
+			parts = append(parts, fmt.Sprintf("%s (%d)", name, perSource[name]))
+		}
+		fmt.Fprintf(w, "**Not validated, because the schema could not be downloaded** (%d manifests, not blocking): %s. kubeconform said: %s\n\n",
+			len(unavailable), strings.Join(parts, ", "), unavailable[0].Message)
 	}
 
 	// Never silent. A document this declined to validate is one a reader
@@ -107,16 +176,42 @@ func ValidateManifests(ctx context.Context, repoRoot string, cfg *Config, inv *I
 			strings.Join(skipped, ", "))
 	}
 
-	if len(failures) == 0 {
+	switch {
+	case len(failures) > 0:
+	case len(unavailable) > 0:
+		fmt.Fprintf(w, "Every manifest whose schema could be downloaded passed schema validation.\n")
+	default:
 		fmt.Fprintf(w, "All rendered manifests passed schema validation.\n")
 	}
-	return failures, nil
+	return failures, unavailable, nil
+}
+
+// schemaUnavailable reports whether a kubeconform message says the schema
+// could not be fetched or stored, rather than that a manifest broke it. These
+// are kubeconform's own words (v0.7.0, pkg/loader/http.go) for every failure
+// of the download itself: a transport error or retries exhausted on a 429 or
+// 5xx, a status other than 200 or 404, a body cut short, a cache write that
+// failed. A 404 is not among them: that is "no schema here", handled by
+// -ignore-missing-schemas.
+func schemaUnavailable(msg string) bool {
+	for _, p := range []string{
+		"failed downloading schema at ",
+		"error while downloading schema at ",
+		"failed parsing schema from ",
+		"failed to write cache to disk",
+	} {
+		if strings.HasPrefix(msg, p) {
+			return true
+		}
+	}
+	return false
 }
 
 type kubeconformResult struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
-	Msg  string `json:"msg"`
+	Filename string `json:"filename"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Msg      string `json:"msg"`
 }
 
 // kubeconform fetches every schema over HTTP with a client that has no
@@ -149,10 +244,16 @@ var (
 	kubeconformCacheDir = filepath.Join(os.TempDir(), "bosun-kubeconform-cache")
 )
 
-func runKubeconform(ctx context.Context, cfg *Config, doc []byte) ([]kubeconformResult, error) {
+// runKubeconform validates files in one kubeconform process and returns the
+// resources it found invalid or could not check, each carrying the file it
+// came from.
+func runKubeconform(ctx context.Context, cfg *Config, files []string) ([]kubeconformResult, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
 	var lastErr error
 	for attempt := 1; attempt <= kubeconformAttempts; attempt++ {
-		out, err := runKubeconformOnce(ctx, cfg, doc)
+		out, err := runKubeconformOnce(ctx, cfg, files)
 		if err == nil {
 			return out, nil
 		}
@@ -171,8 +272,13 @@ func runKubeconform(ctx context.Context, cfg *Config, doc []byte) ([]kubeconform
 	return nil, lastErr
 }
 
-func runKubeconformOnce(ctx context.Context, cfg *Config, doc []byte) ([]kubeconformResult, error) {
-	args := []string{"-strict", "-output", "json", "-summary=false"}
+func runKubeconformOnce(ctx context.Context, cfg *Config, files []string) ([]kubeconformResult, error) {
+	// One worker: with kubeconform's default four, every worker that meets a
+	// kind before the first answer is in its memory asks for it as well, so a
+	// kind cost up to four requests per location instead of one. Validating
+	// is cheap next to downloading, and the downloads are the thing that is
+	// being rate-limited.
+	args := []string{"-strict", "-output", "json", "-summary=false", "-n", "1"}
 	// Best effort: without a cache directory kubeconform still works, it
 	// only downloads everything again, which is how it ran before this.
 	if err := os.MkdirAll(kubeconformCacheDir, 0o700); err == nil {
@@ -187,7 +293,7 @@ func runKubeconformOnce(ctx context.Context, cfg *Config, doc []byte) ([]kubecon
 	for _, k := range cfg.Validate.SkipKinds {
 		args = append(args, "-skip", k)
 	}
-	args = append(args, "-")
+	args = append(args, files...)
 
 	// Bounded like every other subprocess the gate starts. Not through `run`,
 	// because that one reads a non-zero exit as a failure and this one must
@@ -198,10 +304,9 @@ func runKubeconformOnce(ctx context.Context, cfg *Config, doc []byte) ([]kubecon
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "kubeconform", args...)
-	// Like every other subprocess the gate starts: a document on stdin and
-	// none of this process's credentials in its environment.
+	// Like every other subprocess the gate starts: none of this process's
+	// credentials in its environment.
 	cmd.Env = childenv.Environ()
-	cmd.Stdin = bytes.NewReader(doc)
 	// Kill promptly once the deadline passes, even if a grandchild holds the
 	// pipes open.
 	cmd.WaitDelay = 5 * time.Second
@@ -219,10 +324,11 @@ func runKubeconformOnce(ctx context.Context, cfg *Config, doc []byte) ([]kubecon
 
 	var parsed struct {
 		Resources []struct {
-			Kind   string `json:"kind"`
-			Name   string `json:"name"`
-			Status string `json:"status"`
-			Msg    string `json:"msg"`
+			Filename string `json:"filename"`
+			Kind     string `json:"kind"`
+			Name     string `json:"name"`
+			Status   string `json:"status"`
+			Msg      string `json:"msg"`
 		} `json:"resources"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
@@ -232,7 +338,7 @@ func runKubeconformOnce(ctx context.Context, cfg *Config, doc []byte) ([]kubecon
 	var bad []kubeconformResult
 	for _, r := range parsed.Resources {
 		if r.Status == "statusInvalid" || r.Status == "statusError" {
-			bad = append(bad, kubeconformResult{Kind: r.Kind, Name: r.Name, Msg: r.Msg})
+			bad = append(bad, kubeconformResult{Filename: r.Filename, Kind: r.Kind, Name: r.Name, Msg: r.Msg})
 		}
 	}
 	return bad, nil

@@ -49,7 +49,7 @@ func TestTheGatesSubprocessesInheritNoCredential(t *testing.T) {
 			tool:   "kubeconform",
 			stdout: `{"resources":[]}`,
 			run: func(t *testing.T, dir string) {
-				if _, err := runKubeconform(context.Background(), &Config{}, []byte("kind: ConfigMap\n")); err != nil {
+				if _, err := runKubeconform(context.Background(), &Config{}, manifestFile(t, "kind: ConfigMap\n")); err != nil {
 					t.Fatal(err)
 				}
 			},

@@ -71,7 +71,7 @@ func TestValidateManifestsPassesAValidStream(t *testing.T) {
 	}
 
 	var out strings.Builder
-	failures, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
+	failures, _, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestValidateManifestsCountsAndNamesAFailure(t *testing.T) {
 	}
 
 	var out strings.Builder
-	failures, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
+	failures, _, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestSkipKindsSuppressesTheFailure(t *testing.T) {
 	}
 
 	var out strings.Builder
-	failures, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
+	failures, _, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestValidateManifestsSurfacesAnUnreadableSource(t *testing.T) {
 	root := repoWith(t, map[string]string{"apps/broken.yaml": "{{ not: yaml"})
 
 	var out strings.Builder
-	if _, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out); err == nil {
+	if _, _, err := ValidateManifests(context.Background(), root, cfg, &Inventory{}, &out); err == nil {
 		t.Fatal("an unparseable manifest must not read as zero failures")
 	}
 }
@@ -176,7 +176,7 @@ func TestAKindlessDocumentIsNotASchemaFailure(t *testing.T) {
 	}
 
 	var report strings.Builder
-	failures, err := ValidateManifests(context.Background(), root, cfg, testInventory(), &report)
+	failures, _, err := ValidateManifests(context.Background(), root, cfg, testInventory(), &report)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestADocumentWithAKindIsStillValidated(t *testing.T) {
 	}
 
 	var report strings.Builder
-	failures, err := ValidateManifests(context.Background(), root, cfg, testInventory(), &report)
+	failures, _, err := ValidateManifests(context.Background(), root, cfg, testInventory(), &report)
 	if err != nil {
 		t.Fatal(err)
 	}
