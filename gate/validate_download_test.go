@@ -28,7 +28,7 @@ metadata:
   name: default
   namespace: metallb-system
 spec:
-  addresses: [10.0.4.200/29]
+  addresses: [192.0.2.0/29]
 `
 
 // schemaServer answers every schema request with status and counts them.
@@ -46,7 +46,7 @@ func schemaServer(t *testing.T, status int) (location string, hits *atomic.Int64
 // A schema location that answers with a rate limit used to put every
 // manifest of that kind into Blockers.Schema -- "manifests the target
 // schemas reject" -- and so blocked every open pull request on apps none of
-// them touched (gitops_homelab_2_0 #924, #926, #927, #1058, December 2026).
+// them touched (December 2026).
 // Nothing rejected those manifests; nothing checked them. That is reported,
 // and it does not block.
 func TestASchemaThatCannotBeDownloadedIsNotARejection(t *testing.T) {
