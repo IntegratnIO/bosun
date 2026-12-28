@@ -143,6 +143,14 @@ verification:
   count: 5
   # Up to this many of `count` measurements may fail before the run fails.
   failureLimit: 2
+  # Optional. When set, the run ends Successful as soon as this many
+  # measurements in a row pass, instead of always running all `count` of them.
+  # That lets a large `count`/`failureLimit` give slow rollouts (a DaemonSet
+  # across every node, say) a long window without costing the fast ones
+  # anything: a healthy app passes in `initialDelay + consecutiveSuccessLimit *
+  # interval`. Executed by Argo Rollouts, which supports it from v1.8; on an
+  # older controller leave it unset. Unset or 0 keeps the old behaviour.
+  # consecutiveSuccessLimit: 3
 
 # projects:
 #   <project name: becomes the Namespace and Kargo Project>:

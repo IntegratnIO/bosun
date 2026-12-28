@@ -3,6 +3,17 @@
 All notable changes to `kargo-pipelines`. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is semver.
 
+## [0.2.4]
+
+### Added
+
+- **`verification.consecutiveSuccessLimit`** (optional). Rendered into the
+  `argocd-apps-healthy` AnalysisTemplate when set, so a run passes as soon as
+  that many measurements in a row succeed rather than always running all
+  `count`. A generous `count`/`failureLimit` then covers slow rollouts without
+  slowing every verification down. Needs Argo Rollouts v1.8 or later. Unset
+  renders exactly what 0.2.3 did.
+
 ## [0.2.3]
 
 ### Changed
