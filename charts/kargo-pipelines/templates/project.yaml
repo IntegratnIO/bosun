@@ -88,6 +88,9 @@ spec:
       interval: {{ $v.interval }}
       count: {{ $v.count }}
       failureLimit: {{ $v.failureLimit }}
+      {{- with $v.consecutiveSuccessLimit }}
+      consecutiveSuccessLimit: {{ . }}
+      {{- end }}
       successCondition: {{ "len(result) == 1 && result[0] == {{args.expected}}" | quote }}
       provider:
         prometheus:
