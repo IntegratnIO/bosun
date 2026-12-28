@@ -199,6 +199,8 @@ func main() {
 		MaxAttempts:     cfg.MaxAttempts,
 		GatePoll:        cfg.GatePoll,
 		Explain:         cfg.Explain,
+		MergeClean:      cfg.MergeClean,
+		MergeMethod:     cfg.MergeMethod,
 		Migrate:         cfg.Migrate,
 		Structural:      cfg.Structural,
 		MaxRestructured: cfg.MaxRestructured,
@@ -621,6 +623,7 @@ func toolNames() string {
 func features(cfg *Config) []web.Feature {
 	return []web.Feature{
 		{Name: "Explain green gates", On: cfg.Explain},
+		{Name: "Merge clean promotions", On: cfg.MergeClean},
 		{Name: "Migrate dropped versions", On: cfg.Migrate},
 		{Name: "Structural migration", On: cfg.Structural},
 		{Name: "Upstream release notes", On: cfg.Upstream},

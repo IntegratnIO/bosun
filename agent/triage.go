@@ -79,13 +79,15 @@ type Promotion struct {
 	Artifact    string `json:"artifact"`
 	From        string `json:"from"`
 	To          string `json:"to"`
-	// AutoMerge is the target's merge policy, and this agent deliberately does
-	// not act on it.
+	// AutoMerge is the target's merge policy.
 	//
-	// The Stage evaluates the same policy itself and decides whether to merge;
-	// the agent's job is the verdict, not the merge. It is decoded because the
-	// chart sends it, and a payload field the receiver silently drops is one
-	// nobody can tell is being ignored on purpose.
+	// The Stage evaluates the same policy itself and merges what it allows;
+	// everything the agent is sent is what the policy held for a human. The
+	// agent reads it for one decision: with MergeClean on, a held pull
+	// request it judged clean may be merged unless the policy is `never`,
+	// which is how a target says "a human reads every one of these". An
+	// empty value is treated as `never`: a chart too old to send it has not
+	// said what the target allows.
 	//
 	// Typed rather than a bare string so its four values are written down
 	// somewhere, `AutoMerge string` read like a boolean somebody had spelled
@@ -152,6 +154,14 @@ type Triage struct {
 	// speaks about failures, which is how it was until 0.3.0, and why a bump's
 	// real content stayed invisible behind a one-line version diff.
 	Explain bool
+	// MergeClean lets the agent merge a held promotion's pull request when
+	// its own read of it is clean: the gate green on this head, a render that
+	// changed, an explanation that did not ask for a human, nothing the
+	// chart diff could not cover, and a merge policy other than `never`.
+	// Off by default; see mergeClean for each condition and why it is there.
+	MergeClean bool
+	// MergeMethod is the host's merge style for those merges.
+	MergeMethod string
 	// Migrate turns on the deterministic repair for dropped served versions:
 	// when that is the only reason the gate is red, rewrite the declaring
 	// manifests to the version the gate says survives. No model is involved
@@ -314,7 +324,7 @@ func (t *Triage) run(ctx context.Context, p Promotion, pr *gitprovider.PullReque
 		return fmt.Errorf("the gate could not run: %w", out.Err)
 	}
 	if out.State == gitprovider.CheckSuccess {
-		return t.explainGreen(ctx, pr, p, out.Report)
+		return t.explainGreen(ctx, pr, p, out.Report, out.Verdict)
 	}
 	report := out.Report
 
@@ -818,7 +828,7 @@ func attemptsSoFar(labels []string, prefix string) int {
 //   - no failure. Explanation is a courtesy on a green gate. If the model is
 //     down or the report is unreadable, the merge is not this agent's business
 //     to hold up.
-func (t *Triage) explainGreen(ctx context.Context, pr *gitprovider.PullRequest, p Promotion, report string) error {
+func (t *Triage) explainGreen(ctx context.Context, pr *gitprovider.PullRequest, p Promotion, report string, verdict *gate.Summary) error {
 	if !t.Explain {
 		t.say(ctx, pr, "%s is green; nothing to triage", t.CheckName)
 		return nil
@@ -884,8 +894,86 @@ func (t *Triage) explainGreen(ctx context.Context, pr *gitprovider.PullRequest, 
 		return t.handOver(ctx, pr, v)
 	}
 
-	t.say(ctx, pr, "%s is green: %s", t.CheckName, v.Summary)
-	return t.Git.Comment(ctx, pr.Number, renderExplanation(t.LLM.Name(), v, notes))
+	body := renderExplanation(t.LLM.Name(), v, notes)
+	merge, why := t.mayMerge(p, verdict)
+	if !merge {
+		if t.MergeClean {
+			t.logf("PR %d: clean, not merging: %s", pr.Number, why)
+		}
+		t.say(ctx, pr, "%s is green: %s", t.CheckName, v.Summary)
+		return t.Git.Comment(ctx, pr.Number, body)
+	}
+
+	// The comment goes first, so the merged pull request carries the reading
+	// that let it merge. A merge the host refuses is not an error: the pull
+	// request stays open for a human, exactly as it would have without this,
+	// and the status says why.
+	if err := t.Git.Comment(ctx, pr.Number, body+fmt.Sprintf(
+		"\n\n%s merged this: the gate is green on `%s`, this read raised nothing, and the merge policy is `%s`.\n",
+		t.brand(), shortSHA8(pr.HeadSHA), p.AutoMerge)); err != nil {
+		return err
+	}
+	if err := t.Git.MergePullRequest(ctx, pr.Number, pr.HeadSHA, t.mergeMethod()); err != nil {
+		t.say(ctx, pr, "%s is green and clean, but the merge was refused; leaving it to a human", t.CheckName)
+		t.logf("PR %d: merge refused: %v", pr.Number, err)
+		return nil
+	}
+	t.say(ctx, pr, "%s is green, clean, merged: %s", t.CheckName, v.Summary)
+	return nil
+}
+
+// mayMerge decides whether a clean read of a green gate is enough to merge.
+// Called only after the explanation came back without asking for a human, so
+// every condition here is about what that read could not see.
+//
+//   - MergeClean is the operator's switch, off by default. An agent that
+//     starts merging after an upgrade nobody configured is the surprise this
+//     project exists to prevent.
+//   - `never` is the target saying a human reads every one of these: the gate
+//     itself, the promotion chart, anything that refuses version skips. An
+//     empty policy means the same, because nothing said otherwise.
+//   - Every NOT covered line is the chart diff saying it could not compare
+//     this bump's own chart, so the render that looked clean is narrower
+//     than it reads. Those are the only warnings that are about this change:
+//     chart diff runs only for versions that moved.
+//
+// The other two conditions hold by construction before this is reached: the
+// gate is green on this head, and the render changed, since an unchanged
+// render is never explained. An unchanged render is not merged on purpose: it
+// is also what a target the gate does not render looks like, and that is no
+// evidence at all.
+func (t *Triage) mayMerge(p Promotion, verdict *gate.Summary) (bool, string) {
+	if !t.MergeClean {
+		return false, "merging is off"
+	}
+	switch p.AutoMerge {
+	case MergeAlways, MergeMinor, MergePatch:
+	default:
+		return false, fmt.Sprintf("merge policy %q", p.AutoMerge)
+	}
+	if verdict == nil {
+		return false, "no structured verdict to check coverage against"
+	}
+	for _, nc := range verdict.NotCovered {
+		if strings.Contains(nc, "NOT covered") {
+			return false, "the chart diff did not cover this bump"
+		}
+	}
+	return true, ""
+}
+
+func (t *Triage) mergeMethod() string {
+	if t.MergeMethod == "" {
+		return "squash"
+	}
+	return t.MergeMethod
+}
+
+func shortSHA8(sha string) string {
+	if len(sha) > 8 {
+		return sha[:8]
+	}
+	return sha
 }
 
 // alreadyExplained keeps the agent to one explanation per pull request. Kargo

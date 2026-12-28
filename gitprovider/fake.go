@@ -67,6 +67,19 @@ type Fake struct {
 	// LabelAttempts records every AddLabel call, refused ones included.
 	LabelAttempts []string
 	Pushes        []Push
+
+	// Merges are the MergePullRequest calls that succeeded; MergeErr makes
+	// every one fail, which is the shape of a head that moved or a ruleset
+	// that refused.
+	Merges   []Merge
+	MergeErr error
+}
+
+// Merge is one recorded MergePullRequest.
+type Merge struct {
+	Number  int
+	HeadSHA string
+	Method  string
 }
 
 // Push is one recorded PushFix, including the working tree as it stood. The
@@ -175,6 +188,14 @@ func (f *Fake) AddLabel(_ context.Context, _ int, label string) error {
 	if f.PR != nil {
 		f.PR.Labels = append(f.PR.Labels, label)
 	}
+	return nil
+}
+
+func (f *Fake) MergePullRequest(_ context.Context, number int, headSHA, method string) error {
+	if f.MergeErr != nil {
+		return f.MergeErr
+	}
+	f.Merges = append(f.Merges, Merge{Number: number, HeadSHA: headSHA, Method: method})
 	return nil
 }
 

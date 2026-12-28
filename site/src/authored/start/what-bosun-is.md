@@ -90,8 +90,10 @@ migration the harness refused, a removed CRD, a dropped subchart, an upstream
 note mentioning a schema or database migration, a version skip the chart itself
 refuses, or any fix needing a file outside the addon's own tree.
 
-It comments, labels, and stops. **It never closes a pull request**, never merges
-one, and never touches the cluster.
+It comments, labels, and stops. **It never closes a pull request** and never
+touches the cluster. It merges only if you turn on `triage.mergeClean`, and
+then only a held pull request it read as clean on a green gate, at the exact
+commit it read, under a merge policy other than `never`.
 
 :::note[The calibration is deliberate]
 Biased toward escalation. A wrong escalation costs a human two minutes. A

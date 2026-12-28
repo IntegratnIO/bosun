@@ -197,6 +197,22 @@ type Provider interface {
 	// it was traced here.
 	PushFix(ctx context.Context, pr *PullRequest, root, message string) error
 
+	// MergePullRequest merges a pull request, but only while its head is still
+	// headSHA.
+	//
+	// The one write that reaches the base branch, and it is narrow on purpose.
+	// The agent calls it only for a promotion it judged clean on that exact
+	// commit, under a merge policy that is not `never`, with merging switched
+	// on by the operator. The SHA is what makes the judgement and the merge
+	// the same change: a push to the branch between the two makes the host
+	// refuse the merge rather than land a commit nobody looked at. Branch
+	// protection still applies; a required check that is not green refuses it
+	// too.
+	//
+	// method is the host's own name for the merge style: merge, squash or
+	// rebase.
+	MergePullRequest(ctx context.Context, number int, headSHA, method string) error
+
 	// Name identifies the provider in logs.
 	Name() string
 }

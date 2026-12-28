@@ -366,6 +366,20 @@ func (g *GitHub) AddLabel(ctx context.Context, number int, label string) error {
 		map[string][]string{"labels": {label}}, nil)
 }
 
+// MergePullRequest merges through the REST API with `sha` set, so GitHub
+// answers 409 instead of merging when the head moved after the verdict.
+//
+// Needs the token's "Contents" permission at read+write, the same grant the
+// push already uses, and the ruleset on the base branch still applies.
+func (g *GitHub) MergePullRequest(ctx context.Context, number int, headSHA, method string) error {
+	if headSHA == "" {
+		return fmt.Errorf("refusing to merge pull request %d without a head SHA to pin it to", number)
+	}
+	return g.do(ctx, http.MethodPut,
+		g.repoPath(fmt.Sprintf("/pulls/%d/merge", number)),
+		map[string]string{"sha": headSHA, "merge_method": method}, nil)
+}
+
 // PushFix commits and pushes the working tree onto the pull request's branch.
 //
 // Uses git over HTTPS rather than the API's blob/tree endpoints: it is a

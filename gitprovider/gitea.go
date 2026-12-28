@@ -398,6 +398,17 @@ func (g *Gitea) AddLabel(ctx context.Context, number int, label string) error {
 		map[string][]int64{"labels": {created.ID}}, nil)
 }
 
+// MergePullRequest merges through the API with head_commit_id set, so Gitea
+// refuses instead of merging when the head moved after the verdict.
+func (g *Gitea) MergePullRequest(ctx context.Context, number int, headSHA, method string) error {
+	if headSHA == "" {
+		return fmt.Errorf("refusing to merge pull request %d without a head SHA to pin it to", number)
+	}
+	return g.do(ctx, http.MethodPost,
+		g.repoPath(fmt.Sprintf("/pulls/%d/merge", number)),
+		map[string]string{"Do": method, "head_commit_id": headSHA}, nil)
+}
+
 // PushFix commits and pushes the working tree onto the pull request's branch.
 //
 // Same shape as the GitHub implementation and for the same reason: git over

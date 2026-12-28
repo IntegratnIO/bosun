@@ -163,6 +163,8 @@ var matrix = map[string]switchRow{
 	"gate.argocd.insecureSkipTLSVerify": {Positions: []position{{Set: "gate.argocd.insecureSkipTLSVerify=true"}}},
 
 	"triage.explainGreen":           {Positions: []position{{Set: "triage.explainGreen=false"}}},
+	"triage.mergeClean":             {Positions: []position{{Set: "triage.mergeClean=true"}}},
+	"triage.mergeMethod":            {Positions: []position{{Set: "triage.mergeMethod=rebase"}}},
 	"triage.migrateDroppedVersions": {Positions: []position{{Set: "triage.migrateDroppedVersions=false"}}},
 	"triage.upstreamNotes.enabled":  {Positions: []position{{Set: "triage.upstreamNotes.enabled=false"}}},
 	"triage.structuralMigration":    {Positions: []position{{Set: "triage.structuralMigration=false"}}},
