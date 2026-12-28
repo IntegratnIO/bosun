@@ -275,6 +275,10 @@ spec:
             {{- end }}
             - name: EXPLAIN_GREEN
               value: {{ .Values.triage.explainGreen | quote }}
+            - name: MERGE_CLEAN
+              value: {{ .Values.triage.mergeClean | quote }}
+            - name: MERGE_METHOD
+              value: {{ .Values.triage.mergeMethod | quote }}
             - name: MIGRATE_DROPPED_VERSIONS
               value: {{ .Values.triage.migrateDroppedVersions | quote }}
             {{- with .Values.triage.egressDeny }}

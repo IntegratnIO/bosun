@@ -138,7 +138,8 @@ named them rather than a model.
 | Cannot add or restructure with a scalar edit | the key must already resolve to an existing scalar. Restructuring is only available on the document path, under the three checks above |
 | Cannot escape the checkout | `safepath.Resolve`, on every read and every write. A lexical test answers a question about strings while `ReadFile` asks one about the filesystem, so containment is both: `..` is rejected, and a path is refused outright if any component of it is a symbolic link. A tracked link at a permitted path is what would otherwise reach a Secret mounted in the pod, or a denied file elsewhere in the repository |
 | Cannot retry forever | attempt cap, tracked by pull-request label. The label is written **before** the push and the push is refused if it cannot be written, so a token that may push and may not label escalates instead of looping |
-| Cannot write to the default branch | the only push path targets the pull request's own branch |
+| Cannot write to the default branch | the only push path targets the pull request's own branch. The one exception is a merge, off unless `triage.mergeClean` is set, and see below for when |
+| Cannot merge what it did not read | `MergePullRequest` carries the head SHA the gate and the explanation were run on, and the host refuses the merge if the branch moved. `never` and an empty policy are never merged |
 | Cannot block a merge | its commit status is never a failure state, whatever the verdict. A red status here would make the agent a second gate; the description carries the meaning instead of the colour. It is `pending` while triage runs and `success` once there is a verdict. Pending on a check nobody requires blocks nothing, and it is what stops "still thinking" reading as "nothing to say" |
 | Cannot reach an internal network | `egress.DefaultDenyNetworks`, applied on the dialler: loopback, link-local (169.254/16, and so the cloud metadata service), RFC1918, CGNAT and the IPv6 equivalents. Not a default with an override — the same shape as `edits.DefaultDeny` — and an operator opens one network at a time by naming it in `triage.egressAllowPrivate`. Because it is checked where the address is known rather than on the host string, it holds for a name whose owner points it into that space after the string was read, for `http://2852039166/`, and for `[::ffff:a9fe:a9fe]`. Three things it does not cover, and the two sections below say which |
 | Cannot reach a public host an operator forbade | `triage.egressDeny`, matched on the host, with every outbound request logged and every refusal logged with the rule that stopped it. This is accountability after the fact, not permission before it: the public default is open, on purpose, and the paragraphs below are the honest version of what a NetworkPolicy adds to it |
@@ -442,6 +443,12 @@ not run:
 
 ## What it does not do
 
-It never closes a pull request, never merges one, never touches the cluster.
-Its RBAC is read-only, and its entire write surface is a bot branch that still
-has to pass the gate and the merge policy to reach anywhere.
+It never closes a pull request and never touches the cluster. Its RBAC is
+read-only, and its write surface is a bot branch that still has to pass the
+gate and the merge policy to reach anywhere.
+
+It merges one pull request in one situation, and only when an operator turned
+it on (`triage.mergeClean`): a promotion the merge policy held, whose policy is
+not `never`, read on a green gate with a changed render, explained without a
+request for a human, with nothing the chart diff could not cover. The merge is
+pinned to the head SHA it read, and branch protection still applies.

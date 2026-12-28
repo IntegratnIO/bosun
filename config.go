@@ -158,7 +158,11 @@ type Config struct {
 	Supervise      bool
 	SuperviseEvery time.Duration
 	Explain        bool
-	Migrate        bool
+	// MergeClean lets the agent merge a held pull request it judged clean;
+	// MergeMethod is the host's merge style for it. See agent.Triage.
+	MergeClean  bool
+	MergeMethod string
+	Migrate     bool
 	// App authentication. When AppID is set the agent acts as a GitHub App
 	// installation instead of as the owner of a token, see gitprovider.AppAuth
 	// for why that is about identity rather than access.
@@ -348,6 +352,15 @@ func LoadConfig() (*Config, error) {
 	// spoke when something was wrong, and a green gate on a chart bump still
 	// changed something worth reading.
 	c.Explain = b("EXPLAIN_GREEN", true)
+	// Default off. This is the one write that reaches the base branch, and an
+	// operator turns it on; nothing about an upgrade should.
+	c.MergeClean = b("MERGE_CLEAN", false)
+	c.MergeMethod = env("MERGE_METHOD", "squash")
+	switch c.MergeMethod {
+	case "merge", "squash", "rebase":
+	default:
+		return nil, fmt.Errorf("MERGE_METHOD must be merge, squash or rebase, got %q", c.MergeMethod)
+	}
 	// Default on. The repair is deterministic, answers to the same deny-list
 	// and allowlist as every other write, and the re-run gate re-counts what
 	// it did, the reasons to switch it off are operational, not safety.

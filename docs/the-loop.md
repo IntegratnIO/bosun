@@ -15,7 +15,7 @@ API versions the new chart stops serving.
 |---|---|---|
 | **Kargo** | notices new versions, opens the pull request, merges it when policy allows | judge what the change does |
 | **the gate** (`gate/`) | renders what the repository deploys, at base and head, and diffs it; publishes the report and the `addons-gate` check | fix anything, call a model |
-| **Bosun** (the agent, in-cluster) | reads the gate's verdict; repairs what is provable, explains what is not, escalates what needs a decision | close a PR, merge a PR, fail a check, touch the cluster |
+| **Bosun** (the agent, in-cluster) | reads the gate's verdict; repairs what is provable, explains what is not, escalates what needs a decision; with `triage.mergeClean`, merges a held PR it read as clean | close a PR, merge a `never` PR, fail a check, touch the cluster |
 | **branch protection** | requires `addons-gate`, so a blocking finding is an unmergeable pull request | nothing |
 | **ArgoCD** | reconciles main into the cluster after the merge | anything before the merge |
 | **the verification** (AnalysisRun) | asks the metrics whether what deployed is healthy | block a merge; it gates the *next* promotion in a chain |
@@ -190,7 +190,11 @@ model over time.
 
 ## 5. Merge, reconcile, verify
 
-The merge is Kargo's when policy allows and a human's otherwise; either way
+The merge is Kargo's when policy allows and a human's otherwise, unless the
+operator set `triage.mergeClean`: then a held pull request the agent read as
+clean (green gate on that head, a changed render, an explanation that asked
+for nobody, full chart-diff coverage, a policy other than `never`) is merged by
+the agent at that head, and Kargo's wait sees the merge. Either way
 `addons-gate` is required, so nothing blocking merges. ArgoCD reconciles main
 into the cluster. Then the promotion's verification asks the metrics whether
 the Applications the target names are Synced and Healthy, and in a promotion

@@ -589,6 +589,25 @@ triage:
   # once.
   explainGreen: true
 
+  # Merge a held promotion's pull request when the agent's own read of it is
+  # clean. Off by default.
+  #
+  # The merge policy decides what Kargo merges by itself; everything it holds
+  # comes here, and until this existed a green gate and a clean explanation
+  # still left every one of those waiting on a person who had nothing more to
+  # read. With this on, the agent merges a held pull request only when all of
+  # these hold: the gate is green on the exact head it read, the render
+  # changed (an unchanged render is also what an unrendered target looks
+  # like), the explanation did not ask for a human, the chart diff covered the
+  # bump, and the target's merge policy is not `never`. The merge is pinned to
+  # that head, so a push in between makes the host refuse it. Needs explainGreen.
+  #
+  # Keep `never` on whatever judges everything else (this agent's own chart,
+  # the promotion chart) and on anything that must not skip versions.
+  mergeClean: false
+  # merge, squash or rebase.
+  mergeMethod: squash
+
   # Read what the maintainers wrote between the two versions, and use it to
   # explain why the render changed rather than only what changed.
   #

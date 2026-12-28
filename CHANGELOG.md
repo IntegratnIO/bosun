@@ -5,6 +5,24 @@ All notable changes to `bosun`. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The agent can merge a held promotion it read as clean** (`triage.mergeClean`,
+  env `MERGE_CLEAN`, off by default; `triage.mergeMethod`, default `squash`).
+  Everything the merge policy holds reaches the agent, and until now a green
+  gate plus a routine explanation still left it waiting on a person with
+  nothing more to read; a green `bosun` status was easy to mistake for an
+  approval that nothing acted on. With the switch on, the agent merges only
+  when the gate is green on the head it read, the render changed, the
+  explanation did not ask for a human, the chart diff covered the bump, and
+  the target's policy is not `never` (an empty policy counts as `never`). The
+  merge is pinned to that head SHA, so a push in between makes the host refuse
+  it, and a refused merge leaves the pull request open with the reason in the
+  status. Kargo's `git-wait-for-pr` then sees the merge and the promotion
+  carries on to verification. New `gitprovider.Provider.MergePullRequest`
+  (GitHub `PUT /pulls/{n}/merge` with `sha`; Gitea `head_commit_id`). Held by
+  `agent/mergeclean_test.go`, one test per condition.
+
 ### Fixed
 
 - **A schema the gate could not download no longer blocks a pull request as a

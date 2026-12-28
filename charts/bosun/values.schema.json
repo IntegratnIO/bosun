@@ -586,6 +586,15 @@
           "type": "boolean",
           "description": "Explain a green gate whose render still changed."
         },
+        "mergeClean": {
+          "type": "boolean",
+          "description": "Merge a held promotion's pull request when the gate is green on its head, the render changed, the explanation asked for no human, the chart diff covered the bump, and the merge policy is not never."
+        },
+        "mergeMethod": {
+          "type": "string",
+          "enum": ["merge", "squash", "rebase"],
+          "description": "The host's merge style for those merges."
+        },
         "migrateDroppedVersions": {
           "type": "boolean",
           "description": "Deterministically migrate manifests off CRD versions a bump stops serving, when that is the gate's only blocking finding."
