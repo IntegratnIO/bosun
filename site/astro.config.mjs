@@ -9,6 +9,9 @@ import { analyticsHead } from './analytics.mjs'
 export default defineConfig({
   site: 'https://bosun.integratn.io',
   trailingSlash: 'always',
+  // Astro 7's default whitespace handling drops the space between an inline
+  // element and the next word ("v1alpha1 andv1beta1" on the landing page).
+  compressHTML: true,
   integrations: [
     starlight({
       title: 'Bosun',
@@ -92,7 +95,7 @@ export default defineConfig({
         {
           label: 'Decisions',
           collapsed: true,
-          autogenerate: { directory: 'decisions' },
+          items: [{ autogenerate: { directory: 'decisions' } }],
         },
         {
           label: 'Project',
