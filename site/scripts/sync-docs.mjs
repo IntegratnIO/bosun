@@ -243,6 +243,25 @@ function rewriteLinks(body, srcPath) {
   })
 }
 
+// The repository's docs write an em dash as ` -- `, which Astro's Markdown
+// turned into an em dash until Astro 7. Its processor follows CommonMark's
+// smart punctuation, where `--` is an en dash, so the sync writes the em dash
+// itself, outside code.
+export function emDashes(body) {
+  let fenced = false
+  return body
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+      if (fenced || /^\s*(```|~~~)/.test(line)) return line
+      return line
+        .split(/(`[^`]*`)/)
+        .map((part, i) => (i % 2 ? part : part.replace(/(^| )--(?= |$)/g, '$1\u2014')))
+        .join('')
+    })
+    .join('\n')
+}
+
 function splitAnchor(target) {
   const i = target.indexOf('#')
   if (i === -1) return [target, null]
@@ -274,6 +293,7 @@ function build() {
     // Strip the source H1; the title comes from frontmatter.
     body = body.replace(/^#\s+.+\r?\n+/, '')
     body = rewriteLinks(body, page.src)
+    body = emDashes(body)
 
     // Generated pages are plain .md on purpose. These files are full of
     // `{{metadata.labels.x}}` placeholders and bare `<` in prose, both of

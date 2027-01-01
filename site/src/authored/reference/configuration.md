@@ -68,7 +68,7 @@ wrong surfaces as a rejected token, the symptom of a dozen unrelated mistakes.
 | `git.apiBase` | `GIT_API_BASE` | *(unset)* | See below; it means different things per host |
 | `git.insecureSkipTLSVerify` | `GIT_INSECURE_SKIP_TLS_VERIFY` | `false` | Scoped to the agent's git client and its push clone, never global |
 | `git.author.name` | `GIT_AUTHOR_NAME` | *(derived)* | See below; leave empty unless you have a reason |
-| `git.author.email` | `GIT_AUTHOR_EMAIL` | *(derived)* | " |
+| `git.author.email` | `GIT_AUTHOR_EMAIL` | *(derived)* | ” |
 | `git.app.appId` | `GITHUB_APP_ID` | *(unset)* | Set to authenticate as a GitHub App instead of a token |
 | `git.app.installationId` | `GITHUB_APP_INSTALLATION_ID` | *(discovered)* | Optional; discovered from the repository when unset |
 | `git.app.existingSecret` | n/a | `git.existingSecret` | Secret holding the App private key |
@@ -163,8 +163,8 @@ credential block redacted. Mint the token with
 argocd account generate-token --account bosun
 ```
 
-and give it three read lines in `argocd-rbac-cm` -- `clusters, get`,
-`applications, get, */*` and `applicationsets, get, */*` -- and nothing else.
+and give it three read lines in `argocd-rbac-cm` — `clusters, get`,
+`applications, get, */*` and `applicationsets, get, */*` — and nothing else.
 The first is the cluster inventory; the other two are what the gated repository
 deploys, which the gate derives rather than reading out of a file that
 repository keeps in step by hand.
