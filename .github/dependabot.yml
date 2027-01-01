@@ -15,12 +15,20 @@
 # hand a green-looking pull request to whoever had to reconcile the rest.
 # Those move by hand, together, or the gate renders with a helm the dev shell
 # does not have.
+#
+# Every entry waits 14 days after a release before it opens a version update,
+# the window in which a hijacked release (a stolen publish token, a worm
+# republishing patch versions) is usually found and pulled. Security updates
+# open at once. A group opens when its first member clears the cooldown and
+# carries the rest along, so the hold is weaker inside the groups below.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     # Actions move in lockstep more often than not, and five separate pull
     # requests to re-read the same five shas is how a person stops reading
     # them -- the argument image.yaml already makes about gate bumps.
@@ -32,6 +40,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     # One module, two binaries, so there is exactly one manifest to watch and
     # a bump reaches both halves at once. ci.yaml's govulncheck step is what
     # says whether any of this is urgent.
@@ -47,6 +57,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
 
   # The documentation site, which is built by ci.yaml on every pull request and
   # published by pages.yaml. `npm ci` means the lockfile is the pin, so this is
@@ -55,6 +67,8 @@ updates:
     directory: /site
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       site:
         patterns: ['*']
